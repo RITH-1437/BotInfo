@@ -1,7 +1,15 @@
+import { timingSafeEqual } from "node:crypto";
 import { NextResponse } from "next/server";
 import { handleUpdate, type TelegramUpdate } from "@/lib/bot";
 
 export const dynamic = "force-dynamic";
+
+function secretsMatch(incoming: string | null, expected: string): boolean {
+  if (!incoming) return false;
+  const a = Buffer.from(incoming, "utf8");
+  const b = Buffer.from(expected, "utf8");
+  return a.length === b.length && timingSafeEqual(a, b);
+}
 
 /**
  * POST /api/webhook
@@ -14,7 +22,7 @@ export async function POST(request: Request): Promise<NextResponse> {
 
   if (expectedSecret) {
     const incoming = request.headers.get("x-telegram-bot-api-secret-token");
-    if (incoming !== expectedSecret) {
+    if (!secretsMatch(incoming, expectedSecret)) {
       return NextResponse.json({ ok: false, error: "Unauthorized" }, { status: 401 });
     }
   }

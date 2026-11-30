@@ -62,7 +62,7 @@ async function handleMessage(
 ): Promise<void> {
   const user = from ? toUserInfo(from) : null;
   const cmd = (text ?? "").trim().split(/\s+/)[0] ?? "";
-  const lower = cmd.toLowerCase();
+  const lower = cmd.split("@")[0].toLowerCase();
 
   let reply: string;
 

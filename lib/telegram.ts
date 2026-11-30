@@ -15,6 +15,7 @@ export async function callApi<T = unknown>(
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(params),
+    signal: AbortSignal.timeout(8000),
   });
 
   const data = (await res.json().catch(() => ({}))) as {

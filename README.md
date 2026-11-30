@@ -16,8 +16,8 @@ User (Telegram) ──message──▶ Bot API ──webhook POST──▶ Verce
                                                         ▼
                                                     lib/bot.ts
                                                         │ reply (sendMessage)
-Browser/Premium                                                ▼
-                                                        Telegram Bot API
+                                                        ▼
+                                                Telegram Bot API
                                                         └──▶ User's chat
 ```
 

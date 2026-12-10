@@ -17,7 +17,10 @@ export default function Home() {
         <p className="lead hero-lead">
           Talk to your bot in Telegram: send it any message, or try{" "}
           <code className="code-inline">/start</code>,{" "}
-          <code className="code-inline">/me</code>, or{" "}
+          <code className="code-inline">/me</code>,{" "}
+          <code className="code-inline">/id</code>,{" "}
+          <code className="code-inline">/chat</code>,{" "}
+          <code className="code-inline">/json</code>, or{" "}
           <code className="code-inline">/help</code>.
         </p>
       </section>
@@ -40,6 +43,9 @@ export default function Home() {
           <div className="chips">
             <code className="chip">/start</code>
             <code className="chip">/me</code>
+            <code className="chip">/id</code>
+            <code className="chip">/chat</code>
+            <code className="chip">/json</code>
             <code className="chip">/help</code>
           </div>
         </section>

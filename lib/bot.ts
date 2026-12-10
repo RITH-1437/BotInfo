@@ -1,22 +1,19 @@
-import { escapeHtml, sendMessage, type TgChat, type TgUser } from "./telegram";
+import {
+  answerCallbackQuery,
+  escapeHtml,
+  sendMessage,
+  type TgCallbackQuery,
+  type TgChat,
+  type TgInlineKeyboardMarkup,
+  type TgMessage,
+  type TgUser,
+} from "./telegram";
 
 export interface TelegramUpdate {
   update_id: number;
-  message?: {
-    message_id: number;
-    chat: TgChat;
-    from?: TgUser;
-    date: number;
-    text?: string;
-  };
-  edited_message?: {
-    message_id: number;
-    chat: TgChat;
-    from?: TgUser;
-    date: number;
-    edit_date?: number;
-    text?: string;
-  };
+  message?: TgMessage;
+  edited_message?: TgMessage;
+  callback_query?: TgCallbackQuery;
 }
 
 interface UserInfo {
@@ -27,6 +24,22 @@ interface UserInfo {
   language: string;
   premium: boolean;
 }
+
+interface MessageContext {
+  update: TelegramUpdate;
+  message: TgMessage;
+  edited: boolean;
+}
+
+const ME_KEYBOARD: TgInlineKeyboardMarkup = {
+  inline_keyboard: [
+    [
+      { text: "Show JSON", callback_data: "json" },
+      { text: "Chat info", callback_data: "chat" },
+    ],
+    [{ text: "Help", callback_data: "help" }],
+  ],
+};
 
 function toUserInfo(from: TgUser): UserInfo {
   return {
@@ -50,21 +63,108 @@ function userInfoText(u: UserInfo, chat: TgChat): string {
     `<code>Language  : ${escapeHtml(u.language || "-")}</code>`,
     `<code>Premium   : ${u.premium ? "Yes" : "No"}</code>`,
     "",
+    ...chatInfoLines(chat),
+  ];
+}
+
+function chatInfoLines(chat: TgChat): string[] {
+  const lines = [
     `<code>Chat type : ${escapeHtml(chat.type)}</code>`,
     `<code>Chat ID   : ${chat.id}</code>`,
+  ];
+  if (chat.title) lines.push(`<code>Chat title: ${escapeHtml(chat.title)}</code>`);
+  if (chat.username) lines.push(`<code>Chat user : @${escapeHtml(chat.username)}</code>`);
+  if (chat.is_forum !== undefined) {
+    lines.push(`<code>Forum     : ${chat.is_forum ? "Yes" : "No"}</code>`);
+  }
+  return lines;
+}
+
+function chatInfoText(chat: TgChat): string {
+  return ["<b>Chat details</b>", "", ...chatInfoLines(chat)].join("\n");
+}
+
+function idInfoText(ctx: MessageContext): string {
+  const { update, message } = ctx;
+  return [
+    "<b>IDs</b>",
+    "",
+    `<code>Update ID : ${update.update_id}</code>`,
+    `<code>Message ID: ${message.message_id}</code>`,
+    `<code>User ID   : ${message.from?.id ?? "-"}</code>`,
+    `<code>Chat ID   : ${message.chat.id}</code>`,
+    ...(message.message_thread_id
+      ? [`<code>Thread ID : ${message.message_thread_id}</code>`]
+      : []),
   ].join("\n");
 }
 
-async function handleMessage(
-  chat: TgChat,
-  from: TgUser | undefined,
-  text: string | undefined
-): Promise<void> {
-  const user = from ? toUserInfo(from) : null;
+function helpText(): string {
+  return [
+    "<b>UserInfoBot</b>",
+    "",
+    "<code>/start</code> — welcome message",
+    "<code>/me</code> — show your Telegram details",
+    "<code>/id</code> — show update, message, user and chat IDs",
+    "<code>/chat</code> — show the current chat details",
+    "<code>/json</code> — show a safe JSON view of the update",
+    "<code>/help</code> — this list",
+    "",
+    "Or simply send any message and I'll echo your details back.",
+  ].join("\n");
+}
+
+function truncate(value: string, max = 3500): string {
+  return value.length > max ? `${value.slice(0, max)}\n… (truncated)` : value;
+}
+
+function safePayload(value: unknown, max = 3500): string {
+  const json = truncate(JSON.stringify(value, null, 2), max);
+  return `<pre>${escapeHtml(json)}</pre>`;
+}
+
+function updateJson(update: TelegramUpdate): string {
+  const message = update.message ?? update.edited_message;
+  return safePayload({
+    update_id: update.update_id,
+    message: message
+      ? {
+          message_id: message.message_id,
+          message_thread_id: message.message_thread_id,
+          date: message.date,
+          edit_date: message.edit_date,
+          from: message.from,
+          chat: message.chat,
+          text: message.text,
+        }
+      : undefined,
+    callback_query: update.callback_query
+      ? {
+          id: update.callback_query.id,
+          data: update.callback_query.data,
+          from: update.callback_query.from,
+          message: update.callback_query.message
+            ? {
+                message_id: update.callback_query.message.message_id,
+                chat: update.callback_query.message.chat,
+                text: update.callback_query.message.text,
+              }
+            : undefined,
+        }
+      : undefined,
+  });
+}
+
+async function handleMessage(ctx: MessageContext): Promise<void> {
+  const { update, message } = ctx;
+  const user = message.from ? toUserInfo(message.from) : null;
+  const text = message.text ?? message.caption;
   const cmd = (text ?? "").trim().split(/\s+/)[0] ?? "";
   const lower = cmd.split("@")[0].toLowerCase();
+  const prefix = ctx.edited ? "✏️ <b>Edited message</b>\n\n" : "";
 
   let reply: string;
+  let keyboard: TgInlineKeyboardMarkup | undefined;
 
   switch (lower) {
     case "/start":
@@ -75,36 +175,52 @@ async function handleMessage(
         "",
         "Commands:",
         "<code>/me</code> — show your info",
+        "<code>/id</code> — show update and chat IDs",
+        "<code>/chat</code> — show chat details",
+        "<code>/json</code> — show a JSON view",
         "<code>/help</code> — list commands",
       ].join("\n");
       break;
 
     case "/me":
       if (user) {
-        reply = userInfoText(user, chat);
+        reply = userInfoText(user, message.chat);
+        keyboard = ME_KEYBOARD;
       } else {
         reply = "Could not determine a user for this message.";
       }
       break;
 
+    case "/id":
+      reply = idInfoText(ctx);
+      break;
+
+    case "/chat":
+      reply = chatInfoText(message.chat);
+      break;
+
+    case "/json":
+      reply = updateJson(update);
+      break;
+
     case "/help":
-      reply = [
-        "<b>UserInfoBot</b>",
-        "",
-        "<code>/start</code> — welcome message",
-        "<code>/me</code> — show your Telegram details",
-        "<code>/help</code> — this list",
-        "",
-        "Or simply send any message and I'll echo your details back.",
-      ].join("\n");
+      reply = helpText();
+      keyboard = ME_KEYBOARD;
       break;
 
     default:
       if (user) {
         reply = [
-          userInfoText(user, chat),
+          userInfoText(user, message.chat),
           "",
           "Send /help to see all commands.",
+        ].join("\n");
+        keyboard = ME_KEYBOARD;
+      } else if (message.chat.type === "channel" || message.chat.type === "supergroup") {
+        reply = [
+          "I received a message without a sender (likely a channel post).",
+          "",
+          chatInfoText(message.chat),
         ].join("\n");
       } else {
         reply = "Hello! Send /start to begin.";
@@ -112,16 +228,73 @@ async function handleMessage(
       break;
   }
 
-  await sendMessage(chat.id, reply, { parse_mode: "HTML" });
+  await sendMessage(message.chat.id, prefix + reply, {
+    parse_mode: "HTML",
+    disable_web_page_preview: true,
+    ...(keyboard ? { reply_markup: keyboard } : {}),
+  });
+}
+
+async function handleCallbackQuery(query: TgCallbackQuery): Promise<void> {
+  try {
+    await answerCallbackQuery(query.id);
+  } catch (err) {
+    // Answering is best-effort; the reply below is the useful part.
+    console.error("answerCallbackQuery error:", err);
+  }
+
+  const chat = query.message?.chat;
+  if (!chat) return;
+
+  let reply: string;
+  switch (query.data) {
+    case "json":
+      reply = safePayload({
+        callback_query_id: query.id,
+        data: query.data,
+        from: query.from,
+        message: query.message
+          ? {
+              message_id: query.message.message_id,
+              chat: query.message.chat,
+              text: query.message.text,
+            }
+          : undefined,
+      });
+      break;
+    case "chat":
+      reply = chatInfoText(chat);
+      break;
+    case "help":
+      reply = helpText();
+      break;
+    default:
+      reply = "Unknown action. Send /help to see the available commands.";
+      break;
+  }
+
+  await sendMessage(chat.id, reply, {
+    parse_mode: "HTML",
+    disable_web_page_preview: true,
+  });
 }
 
 /** Route one incoming Telegram update to the command/handler logic. */
 export async function handleUpdate(update: TelegramUpdate): Promise<void> {
-  const message = update.message ?? update.edited_message;
-  if (!message || !message.chat) return;
-
   try {
-    await handleMessage(message.chat, message.from, message.text);
+    if (update.callback_query) {
+      await handleCallbackQuery(update.callback_query);
+      return;
+    }
+
+    const message = update.message ?? update.edited_message;
+    if (!message || !message.chat) return;
+
+    await handleMessage({
+      update,
+      message,
+      edited: Boolean(update.edited_message),
+    });
   } catch (err) {
     // Never let a single failed reply crash the webhook request.
     console.error("handleUpdate error:", err);

@@ -28,9 +28,14 @@ The project is a minimal Next.js (App Router) app. The only purpose of the web p
 | Command   | Behavior                                        |
 | --------- | ----------------------------------------------- |
 | `/start`  | Welcome message                                 |
-| `/me`     | Show your name, username, user ID, language, premium status, chat type, and chat ID |
+| `/me`     | Show your name, username, user ID, language, premium status, chat type, and chat ID. Adds inline buttons for JSON and chat info. |
+| `/id`     | Show the Telegram update ID, message ID, user ID, chat ID, and topic/thread ID when present. |
+| `/chat`   | Show chat type, ID, title, username, and forum status. |
+| `/json`   | Show a safely escaped, pretty-printed JSON view of the update (truncated to fit Telegram). |
 | `/help`   | List commands                                   |
 | any text  | Echo your details back                          |
+
+Edited messages are acknowledged with an “Edited message” header. Inline-button taps (`Show JSON`, `Chat info`, `Help`) are answered with `answerCallbackQuery` and a follow-up message.
 
 ## Environment variables
 
@@ -50,7 +55,13 @@ cp .env.example .env     # then fill in TELEGRAM_BOT_TOKEN
 npm run dev
 ```
 
-The endpoint is now listening at `http://localhost:3000/api/webhook`. You can verify it with:
+The endpoint is now listening at `http://localhost:3000/api/webhook`. Run the dependency-free unit tests with:
+
+```bash
+npm test
+```
+
+The tests cover HTML/MarkdownV2 escaping, update validation, and webhook-secret verification. You can verify the endpoint with:
 
 ```bash
 curl -X POST http://localhost:3000/api/webhook \

@@ -1,15 +1,8 @@
-import { timingSafeEqual } from "node:crypto";
 import { NextResponse } from "next/server";
 import { handleUpdate, type TelegramUpdate } from "@/lib/bot";
+import { parseUpdate, verifySecret } from "@/lib/webhook";
 
 export const dynamic = "force-dynamic";
-
-function secretsMatch(incoming: string | null, expected: string): boolean {
-  if (!incoming) return false;
-  const a = Buffer.from(incoming, "utf8");
-  const b = Buffer.from(expected, "utf8");
-  return a.length === b.length && timingSafeEqual(a, b);
-}
 
 /**
  * POST /api/webhook
@@ -20,25 +13,26 @@ function secretsMatch(incoming: string | null, expected: string): boolean {
 export async function POST(request: Request): Promise<NextResponse> {
   const expectedSecret = process.env.TELEGRAM_WEBHOOK_SECRET;
 
-  if (expectedSecret) {
-    const incoming = request.headers.get("x-telegram-bot-api-secret-token");
-    if (!secretsMatch(incoming, expectedSecret)) {
-      return NextResponse.json({ ok: false, error: "Unauthorized" }, { status: 401 });
-    }
+  if (!verifySecret(request.headers, expectedSecret)) {
+    return NextResponse.json({ ok: false, error: "Unauthorized" }, { status: 401 });
   }
 
-  let update: TelegramUpdate;
+  let body: unknown;
   try {
-    update = (await request.json()) as TelegramUpdate;
+    body = await request.json();
   } catch {
     return NextResponse.json({ ok: false, error: "Invalid JSON body" }, { status: 400 });
   }
 
-  if (!update || typeof update.update_id !== "number") {
-    return NextResponse.json({ ok: false, error: "Not a Telegram update" }, { status: 400 });
+  const parsed = parseUpdate(body);
+  if (!parsed.ok) {
+    return NextResponse.json(
+      { ok: false, error: parsed.error },
+      { status: parsed.status }
+    );
   }
 
-  await handleUpdate(update);
+  await handleUpdate(parsed.update as TelegramUpdate);
 
   return NextResponse.json({ ok: true }, { status: 200 });
 }

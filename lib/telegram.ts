@@ -50,15 +50,37 @@ export interface TgChat {
   username?: string;
   first_name?: string;
   last_name?: string;
+  is_forum?: boolean;
 }
 
 export interface TgMessage {
   message_id: number;
+  message_thread_id?: number;
+  is_topic_message?: boolean;
   chat: TgChat;
   from?: TgUser;
   date: number;
   text?: string;
+  caption?: string;
+  edit_date?: number;
   reply_to_message?: TgMessage;
+}
+
+export interface TgInlineKeyboardButton {
+  text: string;
+  callback_data?: string;
+  url?: string;
+}
+
+export interface TgInlineKeyboardMarkup {
+  inline_keyboard: TgInlineKeyboardButton[][];
+}
+
+export interface TgCallbackQuery {
+  id: string;
+  from: TgUser;
+  message?: TgMessage;
+  data?: string;
 }
 
 export async function sendMessage(
@@ -68,12 +90,25 @@ export async function sendMessage(
     parse_mode?: "HTML" | "MarkdownV2";
     disable_web_page_preview?: boolean;
     reply_to_message_id?: number;
+    reply_markup?: TgInlineKeyboardMarkup;
   } = {}
 ): Promise<TgMessage> {
   return callApi<TgMessage>("sendMessage", {
     chat_id: chatId,
     text,
     ...extra,
+  });
+}
+
+export async function answerCallbackQuery(
+  callbackQueryId: string,
+  text?: string,
+  showAlert = false
+): Promise<boolean> {
+  return callApi<boolean>("answerCallbackQuery", {
+    callback_query_id: callbackQueryId,
+    ...(text ? { text } : {}),
+    ...(showAlert ? { show_alert: true } : {}),
   });
 }
 
@@ -84,7 +119,7 @@ export async function getMe(): Promise<TgUser> {
 export async function setWebhook(url: string, secret?: string): Promise<boolean> {
   return callApi<boolean>("setWebhook", {
     url,
-    allowed_updates: ["message", "edited_message"],
+    allowed_updates: ["message", "edited_message", "callback_query"],
     ...(secret ? { secret_token: secret } : {}),
   });
 }
@@ -114,4 +149,9 @@ export function escapeHtml(value: string): string {
     .replace(/</g, "&lt;")
     .replace(/>/g, "&gt;")
     .replace(/"/g, "&quot;");
+}
+
+/** Escape a value for use inside `parse_mode: "MarkdownV2"` replies. */
+export function escapeMarkdownV2(value: string): string {
+  return value.replace(/[\\_*[\]()~`>#+\-=|{}.!]/g, "\\$&");
 }

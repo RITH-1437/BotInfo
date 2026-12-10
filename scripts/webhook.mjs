@@ -76,7 +76,7 @@ async function main() {
       const url = `${baseUrl.replace(/\/+$/, "")}/api/webhook`;
       await call("setWebhook", {
         url,
-        allowed_updates: ["message", "edited_message"],
+        allowed_updates: ["message", "edited_message", "callback_query"],
         ...(secret ? { secret_token: secret } : {}),
       });
       console.log(`Webhook registered -> ${url}`);

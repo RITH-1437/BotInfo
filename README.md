@@ -34,8 +34,9 @@ The project is a minimal Next.js (App Router) app. The only purpose of the web p
 | `/json`   | Show a safely escaped, pretty-printed JSON view of the update (truncated to fit Telegram). |
 | `/help`   | List commands                                   |
 | any text  | Echo your details back                          |
+| inline    | Mention the bot in any chat followed by text to share your details as an inline article (also offers a JSON article). |
 
-Edited messages are acknowledged with an “Edited message” header. Inline-button taps (`Show JSON`, `Chat info`, `Help`) are answered with `answerCallbackQuery` and a follow-up message.
+Edited messages are acknowledged with an "Edited message" header. Inline-button taps (`Show JSON`, `Chat info`, `Help`) are answered with `answerCallbackQuery` and a follow-up message.
 
 ## Environment variables
 

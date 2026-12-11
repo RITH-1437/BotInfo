@@ -83,6 +83,26 @@ export interface TgCallbackQuery {
   data?: string;
 }
 
+export interface TgInlineQuery {
+  id: string;
+  from: TgUser;
+  query: string;
+  offset: string;
+  chat_type?: string;
+}
+
+export interface TgInlineQueryResultArticle {
+  type: "article";
+  id: string;
+  title: string;
+  description?: string;
+  input_message_content: {
+    message_text: string;
+    parse_mode?: "HTML";
+    disable_web_page_preview?: boolean;
+  };
+}
+
 export async function sendMessage(
   chatId: number | string,
   text: string,
@@ -112,6 +132,18 @@ export async function answerCallbackQuery(
   });
 }
 
+export async function answerInlineQuery(
+  inlineQueryId: string,
+  results: TgInlineQueryResultArticle[],
+  extra: { cache_time?: number; is_personal?: boolean } = {}
+): Promise<boolean> {
+  return callApi<boolean>("answerInlineQuery", {
+    inline_query_id: inlineQueryId,
+    results,
+    ...extra,
+  });
+}
+
 export async function getMe(): Promise<TgUser> {
   return callApi<TgUser>("getMe");
 }
@@ -119,7 +151,7 @@ export async function getMe(): Promise<TgUser> {
 export async function setWebhook(url: string, secret?: string): Promise<boolean> {
   return callApi<boolean>("setWebhook", {
     url,
-    allowed_updates: ["message", "edited_message", "callback_query"],
+    allowed_updates: ["message", "edited_message", "callback_query", "inline_query"],
     ...(secret ? { secret_token: secret } : {}),
   });
 }

@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 
+import { buildInlineResults } from "../lib/bot.ts";
 import { escapeHtml, escapeMarkdownV2 } from "../lib/telegram.ts";
 import { parseUpdate, secretsMatch, verifySecret } from "../lib/webhook.ts";
 
@@ -47,4 +48,28 @@ test("verifySecret checks the Telegram secret header when configured", () => {
   assert.equal(verifySecret(headers, "s3cret"), true);
   assert.equal(verifySecret(headers, "wrong"), false);
   assert.equal(verifySecret(new Headers(), "s3cret"), false);
+});
+
+test("buildInlineResults returns personal details and escapes the query", () => {
+  const results = buildInlineResults(
+    {
+      id: 42,
+      first_name: "A <B>",
+      last_name: "C & D",
+      username: "a_b",
+      language_code: "en",
+      is_premium: true,
+    },
+    "hello <world>"
+  );
+
+  assert.equal(results.length, 2);
+  assert.equal(results[0].type, "article");
+  assert.equal(results[0].id, "telegram-details");
+  assert.match(results[0].input_message_content.message_text, /A &lt;B&gt;/);
+  assert.match(results[0].input_message_content.message_text, /C &amp; D/);
+  assert.match(results[0].input_message_content.message_text, /hello &lt;world&gt;/);
+  assert.match(results[0].input_message_content.message_text, /Premium   : Yes/);
+  assert.equal(results[1].id, "telegram-json");
+  assert.equal(results[1].input_message_content.parse_mode, "HTML");
 });

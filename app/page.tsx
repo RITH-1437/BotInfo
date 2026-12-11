@@ -21,7 +21,8 @@ export default function Home() {
           <code className="code-inline">/id</code>,{" "}
           <code className="code-inline">/chat</code>,{" "}
           <code className="code-inline">/json</code>, or{" "}
-          <code className="code-inline">/help</code>.
+          <code className="code-inline">/help</code>. You can also use the bot
+          inline: mention it in any chat followed by some text.
         </p>
       </section>
 

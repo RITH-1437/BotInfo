@@ -1,19 +1,23 @@
 import {
   answerCallbackQuery,
+  answerInlineQuery,
   escapeHtml,
   sendMessage,
   type TgCallbackQuery,
   type TgChat,
   type TgInlineKeyboardMarkup,
+  type TgInlineQuery,
+  type TgInlineQueryResultArticle,
   type TgMessage,
   type TgUser,
-} from "./telegram";
+} from "./telegram.ts";
 
 export interface TelegramUpdate {
   update_id: number;
   message?: TgMessage;
   edited_message?: TgMessage;
   callback_query?: TgCallbackQuery;
+  inline_query?: TgInlineQuery;
 }
 
 interface UserInfo {
@@ -64,7 +68,7 @@ function userInfoText(u: UserInfo, chat: TgChat): string {
     `<code>Premium   : ${u.premium ? "Yes" : "No"}</code>`,
     "",
     ...chatInfoLines(chat),
-  ];
+  ].join("\n");
 }
 
 function chatInfoLines(chat: TgChat): string[] {
@@ -111,6 +115,8 @@ function helpText(): string {
     "<code>/help</code> — this list",
     "",
     "Or simply send any message and I'll echo your details back.",
+    "",
+    "Inline mode: mention the bot followed by any text in a chat to share your details.",
   ].join("\n");
 }
 
@@ -152,6 +158,64 @@ function updateJson(update: TelegramUpdate): string {
             : undefined,
         }
       : undefined,
+  });
+}
+
+/** Build the article results shown for Telegram inline queries. */
+export function buildInlineResults(
+  from: TgUser,
+  query: string
+): TgInlineQueryResultArticle[] {
+  const user = toUserInfo(from);
+  const details = [
+    "<b>Telegram details</b>",
+    "",
+    `<code>User ID   : ${user.id}</code>`,
+    `<code>First name: ${escapeHtml(user.firstName || "-")}</code>`,
+    `<code>Last name : ${escapeHtml(user.lastName || "-")}</code>`,
+    `<code>Username  : @${escapeHtml(user.username || "-")}</code>`,
+    `<code>Language  : ${escapeHtml(user.language || "-")}</code>`,
+    `<code>Premium   : ${user.premium ? "Yes" : "No"}</code>`,
+    ...(query.trim()
+      ? ["", `<b>Query</b>`, `<code>${escapeHtml(query.trim())}</code>`]
+      : []),
+  ].join("\n");
+
+  const json = safePayload({
+    from,
+    query,
+  });
+
+  return [
+    {
+      type: "article",
+      id: "telegram-details",
+      title: "My Telegram details",
+      description: `User ID ${user.id}${user.username ? ` · @${user.username}` : ""}`,
+      input_message_content: {
+        message_text: details,
+        parse_mode: "HTML",
+        disable_web_page_preview: true,
+      },
+    },
+    {
+      type: "article",
+      id: "telegram-json",
+      title: "My Telegram details (JSON)",
+      description: "Share a safely escaped JSON view of your Telegram profile.",
+      input_message_content: {
+        message_text: json,
+        parse_mode: "HTML",
+        disable_web_page_preview: true,
+      },
+    },
+  ];
+}
+
+async function handleInlineQuery(query: TgInlineQuery): Promise<void> {
+  await answerInlineQuery(query.id, buildInlineResults(query.from, query.query), {
+    cache_time: 0,
+    is_personal: true,
   });
 }
 
@@ -282,6 +346,11 @@ async function handleCallbackQuery(query: TgCallbackQuery): Promise<void> {
 /** Route one incoming Telegram update to the command/handler logic. */
 export async function handleUpdate(update: TelegramUpdate): Promise<void> {
   try {
+    if (update.inline_query) {
+      await handleInlineQuery(update.inline_query);
+      return;
+    }
+
     if (update.callback_query) {
       await handleCallbackQuery(update.callback_query);
       return;

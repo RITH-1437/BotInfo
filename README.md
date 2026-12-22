@@ -28,7 +28,7 @@ The project is a minimal Next.js (App Router) app. The only purpose of the web p
 | Command   | Behavior                                        |
 | --------- | ----------------------------------------------- |
 | `/start`  | Welcome message                                 |
-| `/me`     | Show your name, username, user ID, language, premium status, chat type, and chat ID. Adds inline buttons for JSON and chat info. |
+| `/me`     | Show your name, username, user ID, language, premium status, chat type, and chat ID. Adds inline buttons for JSON, chat info, and sharing your details inline. |
 | `/id`     | Show the Telegram update ID, message ID, user ID, chat ID, and topic/thread ID when present. |
 | `/chat`   | Show chat type, ID, title, username, and forum status. |
 | `/json`   | Show a safely escaped, pretty-printed JSON view of the update (truncated to fit Telegram). |
@@ -36,7 +36,7 @@ The project is a minimal Next.js (App Router) app. The only purpose of the web p
 | any text  | Echo your details back                          |
 | inline    | Mention the bot in any chat followed by text to share your details as an inline article (also offers a JSON article). |
 
-Edited messages are acknowledged with an "Edited message" header. Inline-button taps (`Show JSON`, `Chat info`, `Help`) are answered with `answerCallbackQuery` and a follow-up message.
+Edited messages are acknowledged with an "Edited message" header. Inline-button taps (`Show JSON`, `Chat info`, `Help`) are answered with `answerCallbackQuery` and a follow-up message. `Share info` opens Telegram's chat picker and starts inline mode with this bot; `Share here` opens inline mode in the current chat so you can post your details card directly into the conversation.
 
 ## Environment variables
 
@@ -62,7 +62,7 @@ The endpoint is now listening at `http://localhost:3000/api/webhook`. Run the de
 npm test
 ```
 
-The tests cover HTML/MarkdownV2 escaping, update validation, and webhook-secret verification. You can verify the endpoint with:
+The tests cover HTML/MarkdownV2 escaping, update validation, webhook-secret verification, the inline keyboard/command menu, and `/me` + inline-query handling against a mocked Bot API. You can verify the endpoint with:
 
 ```bash
 curl -X POST http://localhost:3000/api/webhook \
@@ -92,7 +92,13 @@ From this project's root, after deploying:
 npm run webhook set https://your-project.vercel.app
 ```
 
-This calls Telegram's `setWebhook` with `https://your-project.vercel.app/api/webhook` and automatically sends `secret_token` when `TELEGRAM_WEBHOOK_SECRET` is set.
+This calls Telegram's `setWebhook` with `https://your-project.vercel.app/api/webhook` (requesting `message`, `edited_message`, `callback_query` and `inline_query` updates), automatically sends `secret_token` when `TELEGRAM_WEBHOOK_SECRET` is set, and publishes the bot's command menu via `setMyCommands`.
+
+To re-publish only the command menu (for example after editing command descriptions):
+
+```bash
+npm run webhook commands
+```
 
 Or do it directly:
 

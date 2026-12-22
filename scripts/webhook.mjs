@@ -4,6 +4,8 @@
  *
  * Usage:
  *   npm run webhook set [baseUrl]    Register https://<baseUrl>/api/webhook (defaults to WEBHOOK_URL)
+ *                                    and publish the bot command menu
+ *   npm run webhook commands         Publish the bot command menu to Telegram
  *   npm run webhook info             Show current webhook status
  *   npm run webhook delete           Remove the webhook
  *
@@ -13,6 +15,8 @@
 
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
+import { BOT_COMMANDS } from "../lib/bot.ts";
+import { ALLOWED_UPDATES } from "../lib/telegram.ts";
 
 // Minimal .env loader: KEY=VALUE, ignores comments and blanks.
 const envPath = resolve(process.cwd(), ".env");
@@ -76,11 +80,22 @@ async function main() {
       const url = `${baseUrl.replace(/\/+$/, "")}/api/webhook`;
       await call("setWebhook", {
         url,
-        allowed_updates: ["message", "edited_message", "callback_query"],
+        allowed_updates: [...ALLOWED_UPDATES],
         ...(secret ? { secret_token: secret } : {}),
       });
       console.log(`Webhook registered -> ${url}`);
       console.log("Secret token:", secret ? "enabled" : "not set");
+      await call("setMyCommands", { commands: BOT_COMMANDS });
+      console.log(`Commands registered: ${BOT_COMMANDS.length}`);
+      break;
+    }
+
+    case "commands": {
+      await call("setMyCommands", { commands: BOT_COMMANDS });
+      console.log(`Registered ${BOT_COMMANDS.length} commands:`);
+      for (const command of BOT_COMMANDS) {
+        console.log(`  /${command.command} - ${command.description}`);
+      }
       break;
     }
 
@@ -97,7 +112,7 @@ async function main() {
     }
 
     default:
-      console.log("Usage: npm run webhook <set|info|delete> [baseUrl]");
+      console.log("Usage: npm run webhook <set|commands|info|delete> [baseUrl]");
       process.exit(1);
   }
 }

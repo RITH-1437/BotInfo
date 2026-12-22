@@ -5,6 +5,7 @@ import {
   sendMessage,
   type TgCallbackQuery,
   type TgChat,
+  type TgBotCommand,
   type TgInlineKeyboardMarkup,
   type TgInlineQuery,
   type TgInlineQueryResultArticle,
@@ -35,15 +36,34 @@ interface MessageContext {
   edited: boolean;
 }
 
-const ME_KEYBOARD: TgInlineKeyboardMarkup = {
-  inline_keyboard: [
-    [
-      { text: "Show JSON", callback_data: "json" },
-      { text: "Chat info", callback_data: "chat" },
+/** Command menu registered with Telegram via `setMyCommands`. */
+export const BOT_COMMANDS: readonly TgBotCommand[] = [
+  { command: "start", description: "Welcome message" },
+  { command: "me", description: "Show your Telegram details" },
+  { command: "id", description: "Show update, message, user and chat IDs" },
+  { command: "chat", description: "Show the current chat details" },
+  { command: "json", description: "Show a safe JSON view of the update" },
+  { command: "help", description: "List all commands" },
+];
+
+/** Inline keyboard attached to /me, /help and echo replies. */
+export function buildMeKeyboard(): TgInlineKeyboardMarkup {
+  return {
+    inline_keyboard: [
+      [
+        { text: "Show JSON", callback_data: "json" },
+        { text: "Chat info", callback_data: "chat" },
+      ],
+      [
+        { text: "Share info", switch_inline_query: "" },
+        { text: "Share here", switch_inline_query_current_chat: "" },
+      ],
+      [{ text: "Help", callback_data: "help" }],
     ],
-    [{ text: "Help", callback_data: "help" }],
-  ],
-};
+  };
+}
+
+const ME_KEYBOARD: TgInlineKeyboardMarkup = buildMeKeyboard();
 
 function toUserInfo(from: TgUser): UserInfo {
   return {
@@ -116,6 +136,7 @@ function helpText(): string {
     "",
     "Or simply send any message and I'll echo your details back.",
     "",
+    "Use Share info or Share here on this keyboard to post your details as an inline card.",
     "Inline mode: mention the bot followed by any text in a chat to share your details.",
   ].join("\n");
 }

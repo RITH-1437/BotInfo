@@ -70,6 +70,21 @@ export interface TgInlineKeyboardButton {
   text: string;
   callback_data?: string;
   url?: string;
+  switch_inline_query?: string;
+  switch_inline_query_current_chat?: string;
+}
+
+/** Update types the bot asks Telegram to deliver to the webhook. */
+export const ALLOWED_UPDATES = [
+  "message",
+  "edited_message",
+  "callback_query",
+  "inline_query",
+] as const;
+
+export interface TgBotCommand {
+  command: string;
+  description: string;
 }
 
 export interface TgInlineKeyboardMarkup {
@@ -151,9 +166,14 @@ export async function getMe(): Promise<TgUser> {
 export async function setWebhook(url: string, secret?: string): Promise<boolean> {
   return callApi<boolean>("setWebhook", {
     url,
-    allowed_updates: ["message", "edited_message", "callback_query", "inline_query"],
+    allowed_updates: [...ALLOWED_UPDATES],
     ...(secret ? { secret_token: secret } : {}),
   });
+}
+
+/** Publish the bot's command menu shown in Telegram clients. */
+export async function setMyCommands(commands: readonly TgBotCommand[]): Promise<boolean> {
+  return callApi<boolean>("setMyCommands", { commands });
 }
 
 export async function deleteWebhook(): Promise<boolean> {

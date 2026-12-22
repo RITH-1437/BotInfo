@@ -1,9 +1,35 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 
-import { buildInlineResults } from "../lib/bot.ts";
-import { escapeHtml, escapeMarkdownV2 } from "../lib/telegram.ts";
+import {
+  BOT_COMMANDS,
+  buildInlineResults,
+  buildMeKeyboard,
+  handleUpdate,
+} from "../lib/bot.ts";
+import { ALLOWED_UPDATES, escapeHtml, escapeMarkdownV2 } from "../lib/telegram.ts";
 import { parseUpdate, secretsMatch, verifySecret } from "../lib/webhook.ts";
+
+async function withMockFetch(run) {
+  const originalFetch = globalThis.fetch;
+  const originalToken = process.env.TELEGRAM_BOT_TOKEN;
+  const calls = [];
+  process.env.TELEGRAM_BOT_TOKEN = "test-token";
+  globalThis.fetch = async (url, init) => {
+    calls.push({ url: String(url), body: JSON.parse(init.body) });
+    return new Response(JSON.stringify({ ok: true, result: true }), {
+      status: 200,
+      headers: { "Content-Type": "application/json" },
+    });
+  };
+  try {
+    await run(calls);
+  } finally {
+    globalThis.fetch = originalFetch;
+    if (originalToken === undefined) delete process.env.TELEGRAM_BOT_TOKEN;
+    else process.env.TELEGRAM_BOT_TOKEN = originalToken;
+  }
+}
 
 test("escapeHtml escapes Telegram HTML control characters", () => {
   assert.equal(
@@ -72,4 +98,77 @@ test("buildInlineResults returns personal details and escapes the query", () => 
   assert.match(results[0].input_message_content.message_text, /Premium   : Yes/);
   assert.equal(results[1].id, "telegram-json");
   assert.equal(results[1].input_message_content.parse_mode, "HTML");
+});
+
+test("buildMeKeyboard offers callback buttons and inline sharing", () => {
+  const buttons = buildMeKeyboard().inline_keyboard.flat();
+  assert.ok(buttons.some((b) => b.callback_data === "json"));
+  assert.ok(buttons.some((b) => b.callback_data === "chat"));
+  assert.ok(buttons.some((b) => b.callback_data === "help"));
+  assert.ok(buttons.some((b) => b.switch_inline_query === ""));
+  assert.ok(buttons.some((b) => b.switch_inline_query_current_chat === ""));
+});
+
+test("ALLOWED_UPDATES includes every handled update type", () => {
+  assert.deepEqual([...ALLOWED_UPDATES].sort(), [
+    "callback_query",
+    "edited_message",
+    "inline_query",
+    "message",
+  ]);
+});
+
+test("BOT_COMMANDS exposes the documented command menu", () => {
+  assert.deepEqual(
+    BOT_COMMANDS.map((command) => command.command),
+    ["start", "me", "id", "chat", "json", "help"]
+  );
+  for (const command of BOT_COMMANDS) {
+    assert.match(command.command, /^[a-z0-9_]{1,32}$/);
+    assert.ok(command.description.length >= 3 && command.description.length <= 256);
+  }
+});
+
+test("handleUpdate answers /me with escaped details and share buttons", async () => {
+  await withMockFetch(async (calls) => {
+    await handleUpdate({
+      update_id: 7,
+      message: {
+        message_id: 10,
+        date: 1700000000,
+        chat: { id: 123, type: "private" },
+        from: { id: 123, first_name: "A <B>", username: "a_b" },
+        text: "/me",
+      },
+    });
+
+    assert.equal(calls.length, 1);
+    assert.match(calls[0].url, /\/sendMessage$/);
+    assert.equal(calls[0].body.chat_id, 123);
+    assert.match(calls[0].body.text, /A &lt;B&gt;/);
+    const buttons = calls[0].body.reply_markup.inline_keyboard.flat();
+    assert.ok(buttons.some((b) => b.callback_data === "json"));
+    assert.ok(buttons.some((b) => b.switch_inline_query === ""));
+    assert.ok(buttons.some((b) => b.switch_inline_query_current_chat === ""));
+  });
+});
+
+test("handleUpdate answers inline queries with personal results", async () => {
+  await withMockFetch(async (calls) => {
+    await handleUpdate({
+      update_id: 8,
+      inline_query: {
+        id: "inline-1",
+        from: { id: 42, first_name: "Lyna", username: "lyna" },
+        query: "card",
+        offset: "",
+      },
+    });
+
+    assert.equal(calls.length, 1);
+    assert.match(calls[0].url, /\/answerInlineQuery$/);
+    assert.equal(calls[0].body.inline_query_id, "inline-1");
+    assert.equal(calls[0].body.results.length, 2);
+    assert.equal(calls[0].body.is_personal, true);
+  });
 });

@@ -38,6 +38,8 @@ The project is a minimal Next.js (App Router) app. The only purpose of the web p
 
 Edited messages are acknowledged with an "Edited message" header. Inline-button taps (`Show JSON`, `Chat info`, `Help`) are answered with `answerCallbackQuery` and a follow-up message. `Share info` opens Telegram's chat picker and starts inline mode with this bot; `Share here` opens inline mode in the current chat so you can post your details card directly into the conversation.
 
+When the bot is added to a group or supergroup (`my_chat_member`), it greets the chat with a short command overview and the same inline keyboard. Removals, promotions and private-chat changes stay silent.
+
 ## Environment variables
 
 All secrets live in environment variables. **Never commit them** — `.env` is already in `.gitignore`, and the sample file `.env.example` contains only placeholders.
@@ -62,7 +64,7 @@ The endpoint is now listening at `http://localhost:3000/api/webhook`. Run the de
 npm test
 ```
 
-The tests cover HTML/MarkdownV2 escaping, update validation, webhook-secret verification, the inline keyboard/command menu, and `/me` + inline-query handling against a mocked Bot API. You can verify the endpoint with:
+The tests cover HTML/MarkdownV2 escaping, update validation, webhook-secret verification, the inline keyboard/command menu, `/me` + inline-query handling, and group-onboarding (`my_chat_member`) replies against a mocked Bot API. You can verify the endpoint with:
 
 ```bash
 curl -X POST http://localhost:3000/api/webhook \
@@ -92,7 +94,7 @@ From this project's root, after deploying:
 npm run webhook set https://your-project.vercel.app
 ```
 
-This calls Telegram's `setWebhook` with `https://your-project.vercel.app/api/webhook` (requesting `message`, `edited_message`, `callback_query` and `inline_query` updates), automatically sends `secret_token` when `TELEGRAM_WEBHOOK_SECRET` is set, and publishes the bot's command menu via `setMyCommands`.
+This calls Telegram's `setWebhook` with `https://your-project.vercel.app/api/webhook` (requesting `message`, `edited_message`, `callback_query`, `inline_query` and `my_chat_member` updates), automatically sends `secret_token` when `TELEGRAM_WEBHOOK_SECRET` is set, and publishes the bot's command menu via `setMyCommands`.
 
 To re-publish only the command menu (for example after editing command descriptions):
 

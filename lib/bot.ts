@@ -5,6 +5,7 @@ import {
   sendMessage,
   type TgCallbackQuery,
   type TgChat,
+  type TgChatMemberUpdated,
   type TgBotCommand,
   type TgInlineKeyboardMarkup,
   type TgInlineQuery,
@@ -19,6 +20,7 @@ export interface TelegramUpdate {
   edited_message?: TgMessage;
   callback_query?: TgCallbackQuery;
   inline_query?: TgInlineQuery;
+  my_chat_member?: TgChatMemberUpdated;
 }
 
 interface UserInfo {
@@ -240,6 +242,45 @@ async function handleInlineQuery(query: TgInlineQuery): Promise<void> {
   });
 }
 
+/** True only when the bot itself was newly added to a group or supergroup. */
+export function shouldGreetGroup(member: TgChatMemberUpdated): boolean {
+  const chatType = member.chat?.type;
+  if (chatType !== "group" && chatType !== "supergroup") return false;
+
+  const previous = member.old_chat_member?.status;
+  const next = member.new_chat_member?.status;
+  const wasOut = previous === "left" || previous === "kicked";
+  const nowIn = next === "member" || next === "administrator";
+  return wasOut && nowIn;
+}
+
+function groupWelcomeText(chat: TgChat): string {
+  const title = chat.title ? `<b>${escapeHtml(chat.title)}</b>` : "this chat";
+  return [
+    `Thanks for adding me to ${title}!`,
+    "",
+    "I can show anyone the Telegram details available to a bot: user ID, username, language, chat info and a safe JSON view.",
+    "",
+    "<code>/me</code> - show your details",
+    "<code>/id</code> - show update and chat IDs",
+    "<code>/chat</code> - show chat details",
+    "<code>/json</code> - show a JSON view",
+    "<code>/help</code> - list commands",
+    "",
+    "You can also use me inline in any chat.",
+  ].join("\n");
+}
+
+async function handleMyChatMember(member: TgChatMemberUpdated): Promise<void> {
+  if (!shouldGreetGroup(member)) return;
+
+  await sendMessage(member.chat.id, groupWelcomeText(member.chat), {
+    parse_mode: "HTML",
+    disable_web_page_preview: true,
+    reply_markup: ME_KEYBOARD,
+  });
+}
+
 async function handleMessage(ctx: MessageContext): Promise<void> {
   const { update, message } = ctx;
   const user = message.from ? toUserInfo(message.from) : null;
@@ -374,6 +415,11 @@ export async function handleUpdate(update: TelegramUpdate): Promise<void> {
 
     if (update.callback_query) {
       await handleCallbackQuery(update.callback_query);
+      return;
+    }
+
+    if (update.my_chat_member) {
+      await handleMyChatMember(update.my_chat_member);
       return;
     }
 

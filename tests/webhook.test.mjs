@@ -6,6 +6,7 @@ import {
   buildInlineResults,
   buildMeKeyboard,
   handleUpdate,
+  shouldGreetGroup,
 } from "../lib/bot.ts";
 import { ALLOWED_UPDATES, escapeHtml, escapeMarkdownV2 } from "../lib/telegram.ts";
 import { parseUpdate, secretsMatch, verifySecret } from "../lib/webhook.ts";
@@ -115,6 +116,7 @@ test("ALLOWED_UPDATES includes every handled update type", () => {
     "edited_message",
     "inline_query",
     "message",
+    "my_chat_member",
   ]);
 });
 
@@ -170,5 +172,65 @@ test("handleUpdate answers inline queries with personal results", async () => {
     assert.equal(calls[0].body.inline_query_id, "inline-1");
     assert.equal(calls[0].body.results.length, 2);
     assert.equal(calls[0].body.is_personal, true);
+  });
+});
+
+function chatMemberUpdate(chat, oldStatus, newStatus) {
+  const bot = { id: 999, is_bot: true, first_name: "UserInfoBot", username: "info_bot" };
+  return {
+    update_id: 9,
+    my_chat_member: {
+      chat,
+      from: { id: 7, first_name: "Admin" },
+      date: 1700000000,
+      old_chat_member: { user: bot, status: oldStatus },
+      new_chat_member: { user: bot, status: newStatus },
+    },
+  };
+}
+
+test("shouldGreetGroup only triggers when the bot joins a group", () => {
+  const group = { id: -1001, type: "group", title: "Devs" };
+  assert.equal(shouldGreetGroup(chatMemberUpdate(group, "left", "member").my_chat_member), true);
+  assert.equal(
+    shouldGreetGroup(chatMemberUpdate({ id: -1002, type: "supergroup" }, "kicked", "administrator").my_chat_member),
+    true
+  );
+  assert.equal(shouldGreetGroup(chatMemberUpdate(group, "member", "left").my_chat_member), false);
+  assert.equal(shouldGreetGroup(chatMemberUpdate(group, "member", "administrator").my_chat_member), false);
+  assert.equal(shouldGreetGroup(chatMemberUpdate(group, "administrator", "restricted").my_chat_member), false);
+  assert.equal(
+    shouldGreetGroup(chatMemberUpdate({ id: 123, type: "private" }, "left", "member").my_chat_member),
+    false
+  );
+});
+
+test("handleUpdate greets a group with an escaped title and keyboard", async () => {
+  await withMockFetch(async (calls) => {
+    await handleUpdate(
+      chatMemberUpdate(
+        { id: -1001, type: "supergroup", title: "Devs <&> Friends" },
+        "left",
+        "member"
+      )
+    );
+
+    assert.equal(calls.length, 1);
+    assert.match(calls[0].url, /\/sendMessage$/);
+    assert.equal(calls[0].body.chat_id, -1001);
+    assert.equal(calls[0].body.parse_mode, "HTML");
+    assert.match(calls[0].body.text, /Devs &lt;&amp;&gt; Friends/);
+    assert.match(calls[0].body.text, /\/me/);
+    const buttons = calls[0].body.reply_markup.inline_keyboard.flat();
+    assert.ok(buttons.some((b) => b.callback_data === "help"));
+  });
+});
+
+test("handleUpdate stays silent when the bot leaves or is added privately", async () => {
+  await withMockFetch(async (calls) => {
+    await handleUpdate(chatMemberUpdate({ id: -1001, type: "group", title: "Devs" }, "member", "left"));
+    await handleUpdate(chatMemberUpdate({ id: 123, type: "private" }, "left", "member"));
+
+    assert.equal(calls.length, 0);
   });
 });

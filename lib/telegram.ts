@@ -80,11 +80,28 @@ export const ALLOWED_UPDATES = [
   "edited_message",
   "callback_query",
   "inline_query",
+  "my_chat_member",
 ] as const;
 
 export interface TgBotCommand {
   command: string;
   description: string;
+}
+
+export interface TgChatMember {
+  user: TgUser;
+  status: string;
+  custom_title?: string;
+  is_anonymous?: boolean;
+}
+
+export interface TgChatMemberUpdated {
+  chat: TgChat;
+  from: TgUser;
+  date: number;
+  old_chat_member: TgChatMember;
+  new_chat_member: TgChatMember;
+  invite_link?: string;
 }
 
 export interface TgInlineKeyboardMarkup {

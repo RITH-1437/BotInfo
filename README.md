@@ -29,14 +29,14 @@ The project is a minimal Next.js (App Router) app. The only purpose of the web p
 | --------- | ----------------------------------------------- |
 | `/start`  | Welcome message                                 |
 | `/me`     | Show your name, username, user ID, language, premium status, chat type, and chat ID. Adds inline buttons for JSON, chat info, and sharing your details inline. |
-| `/id`     | Show the Telegram update ID, message ID, user ID, chat ID, and topic/thread ID when present. |
+| `/id`     | Show the Telegram update ID, message ID, user ID, chat ID, topic/thread ID when present, and the replied message's ID, user ID, and username when replying to a message. |
 | `/chat`   | Show chat type, ID, title, username, and forum status. |
 | `/json`   | Show a safely escaped, pretty-printed JSON view of the update (truncated to fit Telegram). |
 | `/help`   | List commands                                   |
 | any text  | Echo your details back                          |
 | inline    | Mention the bot in any chat followed by text to share your details as an inline article (also offers a JSON article). |
 
-Edited messages are acknowledged with an "Edited message" header. Inline-button taps (`Show JSON`, `Chat info`, `Help`) are answered with `answerCallbackQuery` and a follow-up message. `Share info` opens Telegram's chat picker and starts inline mode with this bot; `Share here` opens inline mode in the current chat so you can post your details card directly into the conversation.
+Edited messages are acknowledged with an "Edited message" header. Replies in forum topics are sent back into the topic they came from. Inline-button taps (`Show JSON`, `Chat info`, `Help`) are answered with `answerCallbackQuery` and a follow-up message. `Share info` opens Telegram's chat picker and starts inline mode with this bot; `Share here` opens inline mode in the current chat so you can post your details card directly into the conversation.
 
 When the bot is added to a group or supergroup (`my_chat_member`), it greets the chat with a short command overview and the same inline keyboard. Removals, promotions and private-chat changes stay silent.
 
@@ -64,7 +64,7 @@ The endpoint is now listening at `http://localhost:3000/api/webhook`. Run the de
 npm test
 ```
 
-The tests cover HTML/MarkdownV2 escaping, update validation, webhook-secret verification, the inline keyboard/command menu, `/me` + inline-query handling, and group-onboarding (`my_chat_member`) replies against a mocked Bot API. You can verify the endpoint with:
+The tests cover HTML/MarkdownV2 escaping, update validation, webhook-secret verification, the inline keyboard/command menu, `/me` + inline-query handling, group-onboarding (`my_chat_member`) replies, forum-topic replies, `/id` replied-message details, and callback queries against a mocked Bot API. You can verify the endpoint with:
 
 ```bash
 curl -X POST http://localhost:3000/api/webhook \

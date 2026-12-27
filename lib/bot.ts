@@ -110,9 +110,17 @@ function chatInfoText(chat: TgChat): string {
   return ["<b>Chat details</b>", "", ...chatInfoLines(chat)].join("\n");
 }
 
+/** Send forum replies back into the topic the update came from. */
+export function topicThreadOptions(message?: TgMessage): { message_thread_id?: number } {
+  if (message?.is_topic_message && message.message_thread_id !== undefined) {
+    return { message_thread_id: message.message_thread_id };
+  }
+  return {};
+}
+
 function idInfoText(ctx: MessageContext): string {
   const { update, message } = ctx;
-  return [
+  const lines = [
     "<b>IDs</b>",
     "",
     `<code>Update ID : ${update.update_id}</code>`,
@@ -122,7 +130,22 @@ function idInfoText(ctx: MessageContext): string {
     ...(message.message_thread_id
       ? [`<code>Thread ID : ${message.message_thread_id}</code>`]
       : []),
-  ].join("\n");
+  ];
+
+  const replied = message.reply_to_message;
+  if (replied) {
+    lines.push(
+      "",
+      "<b>Replied message</b>",
+      `<code>Message ID: ${replied.message_id}</code>`,
+      `<code>User ID   : ${replied.from?.id ?? "-"}</code>`
+    );
+    if (replied.from?.username) {
+      lines.push(`<code>Username  : @${escapeHtml(replied.from.username)}</code>`);
+    }
+  }
+
+  return lines.join("\n");
 }
 
 function helpText(): string {
@@ -357,6 +380,7 @@ async function handleMessage(ctx: MessageContext): Promise<void> {
   await sendMessage(message.chat.id, prefix + reply, {
     parse_mode: "HTML",
     disable_web_page_preview: true,
+    ...topicThreadOptions(message),
     ...(keyboard ? { reply_markup: keyboard } : {}),
   });
 }
@@ -402,6 +426,7 @@ async function handleCallbackQuery(query: TgCallbackQuery): Promise<void> {
   await sendMessage(chat.id, reply, {
     parse_mode: "HTML",
     disable_web_page_preview: true,
+    ...topicThreadOptions(query.message),
   });
 }
 

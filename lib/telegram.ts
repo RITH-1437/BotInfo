@@ -142,6 +142,7 @@ export async function sendMessage(
     parse_mode?: "HTML" | "MarkdownV2";
     disable_web_page_preview?: boolean;
     reply_to_message_id?: number;
+    message_thread_id?: number;
     reply_markup?: TgInlineKeyboardMarkup;
   } = {}
 ): Promise<TgMessage> {

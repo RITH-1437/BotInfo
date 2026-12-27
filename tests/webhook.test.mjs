@@ -7,6 +7,7 @@ import {
   buildMeKeyboard,
   handleUpdate,
   shouldGreetGroup,
+  topicThreadOptions,
 } from "../lib/bot.ts";
 import { ALLOWED_UPDATES, escapeHtml, escapeMarkdownV2 } from "../lib/telegram.ts";
 import { parseUpdate, secretsMatch, verifySecret } from "../lib/webhook.ts";
@@ -232,5 +233,108 @@ test("handleUpdate stays silent when the bot leaves or is added privately", asyn
     await handleUpdate(chatMemberUpdate({ id: 123, type: "private" }, "left", "member"));
 
     assert.equal(calls.length, 0);
+  });
+});
+
+test("topicThreadOptions only targets real forum topics", () => {
+  const base = { message_id: 1, date: 1700000000, chat: { id: -1001, type: "supergroup" } };
+  assert.deepEqual(
+    topicThreadOptions({ ...base, is_topic_message: true, message_thread_id: 77 }),
+    { message_thread_id: 77 }
+  );
+  assert.deepEqual(topicThreadOptions({ ...base, message_thread_id: 77 }), {});
+  assert.deepEqual(topicThreadOptions({ ...base, is_topic_message: true }), {});
+  assert.deepEqual(topicThreadOptions(undefined), {});
+});
+
+test("handleUpdate keeps forum replies in the originating topic", async () => {
+  await withMockFetch(async (calls) => {
+    await handleUpdate({
+      update_id: 20,
+      message: {
+        message_id: 30,
+        date: 1700000000,
+        message_thread_id: 77,
+        is_topic_message: true,
+        chat: { id: -1001, type: "supergroup", title: "Forum" },
+        from: { id: 55, first_name: "Dara", username: "dara" },
+        text: "/me",
+      },
+    });
+    await handleUpdate({
+      update_id: 21,
+      message: {
+        message_id: 31,
+        date: 1700000000,
+        chat: { id: 55, type: "private" },
+        from: { id: 55, first_name: "Dara", username: "dara" },
+        text: "/me",
+      },
+    });
+
+    assert.equal(calls.length, 2);
+    assert.equal(calls[0].body.message_thread_id, 77);
+    assert.equal(calls[1].body.message_thread_id, undefined);
+  });
+});
+
+test("handleUpdate answers callback queries inside the originating topic", async () => {
+  await withMockFetch(async (calls) => {
+    await handleUpdate({
+      update_id: 22,
+      callback_query: {
+        id: "cb-1",
+        from: { id: 55, first_name: "Dara" },
+        data: "help",
+        message: {
+          message_id: 32,
+          date: 1700000000,
+          message_thread_id: 88,
+          is_topic_message: true,
+          chat: { id: -1001, type: "supergroup", title: "Forum" },
+          text: "Your details",
+        },
+      },
+    });
+
+    assert.equal(calls.length, 2);
+    assert.match(calls[0].url, /\/answerCallbackQuery$/);
+    assert.match(calls[1].url, /\/sendMessage$/);
+    assert.equal(calls[1].body.chat_id, -1001);
+    assert.equal(calls[1].body.message_thread_id, 88);
+    assert.match(calls[1].body.text, /UserInfoBot/);
+  });
+});
+
+test("handleUpdate /id shows thread and replied-message identity", async () => {
+  await withMockFetch(async (calls) => {
+    await handleUpdate({
+      update_id: 23,
+      message: {
+        message_id: 40,
+        date: 1700000000,
+        message_thread_id: 42,
+        is_topic_message: true,
+        chat: { id: -1001, type: "supergroup", title: "Forum" },
+        from: { id: 55, first_name: "Dara" },
+        text: "/id",
+        reply_to_message: {
+          message_id: 39,
+          date: 1700000000,
+          chat: { id: -1001, type: "supergroup", title: "Forum" },
+          from: { id: 777, first_name: "Sokha", username: "sokha_77" },
+          text: "hello",
+        },
+      },
+    });
+
+    assert.equal(calls.length, 1);
+    assert.equal(calls[0].body.message_thread_id, 42);
+    const text = calls[0].body.text;
+    assert.match(text, /Thread ID : 42/);
+    assert.match(text, /Replied message/);
+    assert.match(text, /Message ID: 39/);
+    assert.match(text, /User ID   : 777/);
+    assert.match(text, /@sokha_77/);
   });
 });

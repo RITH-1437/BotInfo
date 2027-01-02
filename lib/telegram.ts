@@ -51,6 +51,10 @@ export interface TgChat {
   first_name?: string;
   last_name?: string;
   is_forum?: boolean;
+  description?: string;
+  bio?: string;
+  member_count?: number;
+  slow_mode_delay?: number;
 }
 
 export interface TgMessage {
@@ -179,6 +183,11 @@ export async function answerInlineQuery(
 
 export async function getMe(): Promise<TgUser> {
   return callApi<TgUser>("getMe");
+}
+
+/** Fetch the full chat object; adds description, member count and slow-mode when available. */
+export async function getChat(chatId: number | string): Promise<TgChat> {
+  return callApi<TgChat>("getChat", { chat_id: chatId });
 }
 
 export async function setWebhook(url: string, secret?: string): Promise<boolean> {

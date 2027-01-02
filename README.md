@@ -30,7 +30,7 @@ The project is a minimal Next.js (App Router) app. The only purpose of the web p
 | `/start`  | Welcome message                                 |
 | `/me`     | Show your name, username, user ID, language, premium status, chat type, and chat ID. Adds inline buttons for JSON, chat info, and sharing your details inline. |
 | `/id`     | Show the Telegram update ID, message ID, user ID, chat ID, topic/thread ID when present, and the replied message's ID, user ID, and username when replying to a message. |
-| `/chat`   | Show chat type, ID, title, username, and forum status. |
+| `/chat`   | Show chat type, ID, title, username, and forum status, plus live details fetched via `getChat` (description or bio, member count, slow mode) when available. |
 | `/json`   | Show a safely escaped, pretty-printed JSON view of the update (truncated to fit Telegram). |
 | `/help`   | List commands                                   |
 | any text  | Echo your details back                          |
@@ -64,7 +64,7 @@ The endpoint is now listening at `http://localhost:3000/api/webhook`. Run the de
 npm test
 ```
 
-The tests cover HTML/MarkdownV2 escaping, update validation, webhook-secret verification, the inline keyboard/command menu, `/me` + inline-query handling, group-onboarding (`my_chat_member`) replies, forum-topic replies, `/id` replied-message details, and callback queries against a mocked Bot API. You can verify the endpoint with:
+The tests cover HTML/MarkdownV2 escaping, update validation, webhook-secret verification, the inline keyboard/command menu, `/me` + inline-query handling, group-onboarding (`my_chat_member`) replies, forum-topic replies, `/id` replied-message details, `/chat` live `getChat` enrichment with error fallback, and callback queries against a mocked Bot API. You can verify the endpoint with:
 
 ```bash
 curl -X POST http://localhost:3000/api/webhook \

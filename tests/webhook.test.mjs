@@ -12,14 +12,18 @@ import {
 import { ALLOWED_UPDATES, escapeHtml, escapeMarkdownV2 } from "../lib/telegram.ts";
 import { parseUpdate, secretsMatch, verifySecret } from "../lib/webhook.ts";
 
-async function withMockFetch(run) {
+async function withMockFetch(run, respond) {
   const originalFetch = globalThis.fetch;
   const originalToken = process.env.TELEGRAM_BOT_TOKEN;
   const calls = [];
   process.env.TELEGRAM_BOT_TOKEN = "test-token";
   globalThis.fetch = async (url, init) => {
-    calls.push({ url: String(url), body: JSON.parse(init.body) });
-    return new Response(JSON.stringify({ ok: true, result: true }), {
+    const body = JSON.parse(init.body);
+    const target = String(url);
+    calls.push({ url: target, body });
+    const reply = respond ? respond(target, body) : undefined;
+    if (reply instanceof Response) return reply;
+    return new Response(JSON.stringify({ ok: true, result: reply ?? true }), {
       status: 200,
       headers: { "Content-Type": "application/json" },
     });
@@ -337,4 +341,114 @@ test("handleUpdate /id shows thread and replied-message identity", async () => {
     assert.match(text, /User ID   : 777/);
     assert.match(text, /@sokha_77/);
   });
+});
+
+test("handleUpdate /chat includes live getChat details and escapes them", async () => {
+  const chatDetails = {
+    id: -1001,
+    type: "supergroup",
+    title: "Devs <&> Friends",
+    username: "devs_chat",
+    is_forum: true,
+    description: "Rules & <guides>",
+    member_count: 42,
+    slow_mode_delay: 15,
+  };
+  await withMockFetch(
+    async (calls) => {
+      await handleUpdate({
+        update_id: 30,
+        message: {
+          message_id: 50,
+          date: 1700000000,
+          chat: { id: -1001, type: "supergroup", title: "Devs <&> Friends" },
+          from: { id: 55, first_name: "Dara" },
+          text: "/chat",
+        },
+      });
+
+      assert.equal(calls.length, 2);
+      assert.match(calls[0].url, /\/getChat$/);
+      assert.equal(calls[0].body.chat_id, -1001);
+      assert.match(calls[1].url, /\/sendMessage$/);
+      const text = calls[1].body.text;
+      assert.match(text, /Devs &lt;&amp;&gt; Friends/);
+      assert.match(text, /@devs_chat/);
+      assert.match(text, /Forum     : Yes/);
+      assert.match(text, /Rules &amp; &lt;guides&gt;/);
+      assert.match(text, /Members    : 42/);
+      assert.match(text, /Slow mode  : 15s/);
+    },
+    (url) => (/\/getChat$/.test(url) ? chatDetails : undefined)
+  );
+});
+
+test("handleUpdate /chat falls back to update data when getChat fails", async () => {
+  const originalError = console.error;
+  console.error = () => {};
+  try {
+    await withMockFetch(
+      async (calls) => {
+        await handleUpdate({
+          update_id: 31,
+          message: {
+            message_id: 51,
+            date: 1700000000,
+            chat: { id: 123, type: "private", first_name: "Dara", username: "dara" },
+            from: { id: 123, first_name: "Dara", username: "dara" },
+            text: "/chat@info_bot",
+          },
+        });
+
+        assert.equal(calls.length, 2);
+        assert.match(calls[0].url, /\/getChat$/);
+        assert.match(calls[1].url, /\/sendMessage$/);
+        const text = calls[1].body.text;
+        assert.match(text, /Chat type : private/);
+        assert.match(text, /Chat user : @dara/);
+        assert.doesNotMatch(text, /Members/);
+      },
+      (url) =>
+        /\/getChat$/.test(url)
+          ? new Response(
+              JSON.stringify({ ok: false, description: "Bad Request: chat not found" }),
+              { status: 400, headers: { "Content-Type": "application/json" } }
+            )
+          : undefined
+    );
+  } finally {
+    console.error = originalError;
+  }
+});
+
+test("handleUpdate answers the chat callback with live getChat details", async () => {
+  const chatDetails = { id: -1001, type: "supergroup", title: "Forum", member_count: 9 };
+  await withMockFetch(
+    async (calls) => {
+      await handleUpdate({
+        update_id: 32,
+        callback_query: {
+          id: "cb-chat",
+          from: { id: 55, first_name: "Dara" },
+          data: "chat",
+          message: {
+            message_id: 33,
+            date: 1700000000,
+            message_thread_id: 88,
+            is_topic_message: true,
+            chat: { id: -1001, type: "supergroup", title: "Forum" },
+            text: "Your details",
+          },
+        },
+      });
+
+      assert.equal(calls.length, 3);
+      assert.match(calls[0].url, /\/answerCallbackQuery$/);
+      assert.match(calls[1].url, /\/getChat$/);
+      assert.match(calls[2].url, /\/sendMessage$/);
+      assert.equal(calls[2].body.message_thread_id, 88);
+      assert.match(calls[2].body.text, /Members    : 9/);
+    },
+    (url) => (/\/getChat$/.test(url) ? chatDetails : undefined)
+  );
 });

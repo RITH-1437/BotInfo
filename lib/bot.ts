@@ -2,6 +2,7 @@ import {
   answerCallbackQuery,
   answerInlineQuery,
   escapeHtml,
+  getChat,
   sendMessage,
   type TgCallbackQuery,
   type TgChat,
@@ -103,11 +104,36 @@ function chatInfoLines(chat: TgChat): string[] {
   if (chat.is_forum !== undefined) {
     lines.push(`<code>Forum     : ${chat.is_forum ? "Yes" : "No"}</code>`);
   }
+  if (chat.description) {
+    lines.push(`<code>Description: ${escapeHtml(chat.description)}</code>`);
+  }
+  if (chat.bio) {
+    lines.push(`<code>Bio        : ${escapeHtml(chat.bio)}</code>`);
+  }
+  if (typeof chat.member_count === "number") {
+    lines.push(`<code>Members    : ${chat.member_count}</code>`);
+  }
+  if (typeof chat.slow_mode_delay === "number" && chat.slow_mode_delay > 0) {
+    lines.push(`<code>Slow mode  : ${chat.slow_mode_delay}s</code>`);
+  }
   return lines;
 }
 
 function chatInfoText(chat: TgChat): string {
   return ["<b>Chat details</b>", "", ...chatInfoLines(chat)].join("\n");
+}
+
+/** Enrich the update's chat payload with live getChat details; fall back to the update on error. */
+async function fetchChatDetails(chat: TgChat): Promise<TgChat> {
+  try {
+    const full = await getChat(chat.id);
+    if (full && typeof full === "object") {
+      return { ...chat, ...full };
+    }
+  } catch (err) {
+    console.error("getChat error:", err);
+  }
+  return chat;
 }
 
 /** Send forum replies back into the topic the update came from. */
@@ -345,7 +371,7 @@ async function handleMessage(ctx: MessageContext): Promise<void> {
       break;
 
     case "/chat":
-      reply = chatInfoText(message.chat);
+      reply = chatInfoText(await fetchChatDetails(message.chat));
       break;
 
     case "/json":
@@ -413,7 +439,7 @@ async function handleCallbackQuery(query: TgCallbackQuery): Promise<void> {
       });
       break;
     case "chat":
-      reply = chatInfoText(chat);
+      reply = chatInfoText(await fetchChatDetails(chat));
       break;
     case "help":
       reply = helpText();
